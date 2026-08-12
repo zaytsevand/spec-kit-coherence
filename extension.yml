@@ -3,7 +3,7 @@ schema_version: "1.0"
 extension:
   id: "coherence"
   name: "Spec Kit Cross-Spec Coherence"
-  version: "0.1.0"
+  version: "0.1.1"
   description: >-
     Checks whether the invariants of already-merged sibling specs still hold after a feature's
     change, and whether the amendment was written in the sibling where it belongs. /speckit-analyze

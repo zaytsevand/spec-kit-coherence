@@ -128,6 +128,72 @@ def test_cited_but_absent_is_a_defect(repo: Path) -> None:
     assert [d["spec_id"] for d in defects] == ["187"]
 
 
+def test_a_spec_number_inside_a_code_span_is_an_observation_not_a_defect(repo: Path) -> None:
+    """Spec 063's FR-003 quotes `... | spec 018 FR-001` as a sample citation FORMAT.
+
+    Reading that as a real dependency reds CI over someone's example string, which
+    teaches people to stop writing examples.
+    """
+    feature = make_feature(
+        repo,
+        "# Spec 192\n\n"
+        "- **FR-003**: every contract MUST carry a citation, e.g. "
+        "`# Encodes: constitution principle XV.1 | spec 018 FR-001`.\n",
+    )
+    result = collect(repo, feature)
+
+    assert result["defects"] == [], "an illustrative citation must not gate CI"
+    assert [o["spec_id"] for o in result["observations"]] == ["018"]
+    assert result["observations"][0]["kind"] == "ILLUSTRATIVE_CITATION"
+
+
+def test_a_spec_number_inside_a_fenced_block_is_also_only_an_observation(repo: Path) -> None:
+    feature = make_feature(
+        repo,
+        "# Spec 192\n\nRun it like this:\n\n"
+        "```bash\n"
+        "python3 tool.py --feature-dir docs/specs/018-example/\n"
+        "```\n",
+    )
+    result = collect(repo, feature)
+
+    assert result["defects"] == []
+    assert [o["spec_id"] for o in result["observations"]] == ["018"]
+
+
+def test_a_prose_citation_still_gates_even_when_also_quoted_in_code(repo: Path) -> None:
+    """Positive control for the two tests above.
+
+    Without this, blanking code spans could silently degrade into dropping every
+    citation -- trading a false positive for a false negative, which is worse here.
+    """
+    feature = make_feature(
+        repo,
+        "# Spec 192\n\nThis feature depends on spec 018.\n\n"
+        "See the format: `# Encodes: spec 018 FR-001`.\n",
+    )
+    result = collect(repo, feature)
+
+    assert [d["spec_id"] for d in result["defects"]] == ["018"]
+    assert result["observations"] == []
+
+
+def test_a_path_reference_in_backticks_is_still_a_real_citation(repo: Path) -> None:
+    """Genuine references are routinely written in backticks BECAUSE they are paths.
+
+    Masking every code span would lose these -- the false-negative failure the
+    two-tier split exists to avoid. A backticked path to a spec that DOES exist must
+    still enumerate as a sibling.
+    """
+    feature = make_feature(
+        repo, "# Spec 192\n\nBuilds on `docs/specs/183-selector-safety/spec.md`.\n"
+    )
+    result = collect(repo, feature)
+
+    assert [s["spec_id"] for s in result["merged_siblings"]] == ["183"]
+    assert "cited-in-example" in result["merged_siblings"][0]["link_kinds"]
+
+
 def test_an_unmerged_sibling_is_a_peer_not_a_promise(repo: Path) -> None:
     """A spec dir that exists locally but not on the base ref must not be judged."""
     make_feature(repo, "# Spec 190\n\nA closed taxonomy of things.\n", name="190-peer")

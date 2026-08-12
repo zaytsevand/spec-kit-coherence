@@ -37,6 +37,13 @@ from pathlib import Path
 _SPEC_PATH_RE = re.compile(r"specs?/(\d{3})-[a-z0-9][a-z0-9-]*", re.IGNORECASE)
 _SPEC_WORD_RE = re.compile(r"\bspec[\s\-]?(\d{3})\b", re.IGNORECASE)
 _IMPLEMENTS_RE = re.compile(r"#\s*Implements:\s*\S*?specs?/(\d{3})-", re.IGNORECASE)
+# Fenced blocks (``` or ~~~) and inline code spans (any run of backticks). Fences are
+# matched first so a stray backtick inside one cannot start a span.
+_CODE_RE = re.compile(
+    r"^[ \t]*(?P<f>```+|~~~+)[^\n]*\n.*?^[ \t]*(?P=f)[^\n]*$"  # fenced block
+    r"|(?P<t>`+)(?:(?!(?P=t)).)*?(?P=t)",                      # inline span
+    re.DOTALL | re.MULTILINE,
+)
 # "delta over the spec-026 surface", "spec 098 delta", "Delta over spec 184"
 _DELTA_RE = re.compile(r"delta[^.\n]{0,60}?spec[\s\-]?(\d{3})|spec[\s\-]?(\d{3})[^.\n]{0,20}?delta", re.IGNORECASE)
 
@@ -105,6 +112,32 @@ def read_text(path: Path) -> str:
         return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
+
+
+def split_prose_and_code(text: str) -> tuple[str, str]:
+    """Return (prose, code) -- the same text twice, with the other half blanked out.
+
+    Blanking rather than deleting keeps every offset intact, so line numbers stay
+    honest in both halves.
+
+    Why this split exists: a spec number inside a code span is usually an
+    ILLUSTRATIVE token, not a dependency. Spec 063's FR-003 quotes
+    `# Encodes: ... | spec 018 FR-001` as a sample citation *format*; reading that
+    as a real dependency on spec 018 is a false positive.
+
+    But the fix is not to drop code-span citations outright. Plenty of genuine
+    references are written as `docs/specs/183-foo/spec.md`, in backticks, precisely
+    because they are paths. Dropping those would trade a false positive for a false
+    NEGATIVE -- much worse here, since the whole job of this tool is not missing
+    things. So both halves are kept and the caller decides what each is worth.
+    """
+    out_prose = list(text)
+    out_code = [" "] * len(text)
+    for match in _CODE_RE.finditer(text):
+        start, end = match.span()
+        out_code[start:end] = text[start:end]
+        out_prose[start:end] = [" " if c != "\n" else "\n" for c in text[start:end]]
+    return "".join(out_prose), "".join(out_code)
 
 
 def cited_spec_ids(text: str) -> set[str]:
@@ -242,9 +275,21 @@ def collect(
         sib.link_kinds.append(kind)
         return sib
 
-    for spec_id in sorted(cited_spec_ids(feature_text)):
+    # Two tiers of citation. A number in running prose is a claimed dependency; a
+    # number that appears ONLY inside a code span or fence is an illustrative token
+    # until something else corroborates it. The tiers differ in what they may
+    # escalate to, never in whether they are reported.
+    prose_text, code_text = split_prose_and_code(feature_text)
+    prose_ids = cited_spec_ids(prose_text)
+    code_only_ids = cited_spec_ids(code_text) - prose_ids
+
+    for spec_id in sorted(prose_ids):
         if spec_id != self_id:
             note(spec_id, "cited-in-prose")
+
+    for spec_id in sorted(code_only_ids):
+        if spec_id != self_id:
+            note(spec_id, "cited-in-example")
 
     for spec_id, files in implements_spec_ids(repo_root, changed_files(repo_root, base_ref)).items():
         if spec_id != self_id:
@@ -256,17 +301,36 @@ def collect(
             note(delta["declares_delta_over"], "delta-contract")
 
     defects: list[dict] = []
+    observations: list[dict] = []
 
     for spec_id, sib in siblings.items():
         spec_dir = find_spec_dir(specs_root, spec_id)
         if spec_dir is None:
+            kinds = sorted(set(sib.link_kinds))
+            # Cited ONLY from inside a code span or fence, and the directory does not
+            # exist: almost always a sample citation format or a command in a snippet.
+            # Reported, never gated on -- a CI job that reds on someone's example
+            # string teaches people to stop writing examples.
+            if kinds == ["cited-in-example"]:
+                observations.append(
+                    {
+                        "kind": "ILLUSTRATIVE_CITATION",
+                        "spec_id": spec_id,
+                        "detail": (
+                            f"spec {spec_id} appears only inside a code span or fence and has no "
+                            f"directory under {specs_root}. Reads as an example, not a dependency; "
+                            f"if it is a real one, cite it in prose so it is gated."
+                        ),
+                    }
+                )
+                continue
             defects.append(
                 {
                     "kind": "CITED_BUT_ABSENT",
                     "spec_id": spec_id,
                     "detail": (
                         f"spec {spec_id} is cited by this feature "
-                        f"({', '.join(sorted(set(sib.link_kinds)))}) but no directory "
+                        f"({', '.join(kinds)}) but no directory "
                         f"{specs_root}/{spec_id}-* exists"
                     ),
                 }
@@ -328,10 +392,12 @@ def collect(
         "delta_declarations": deltas,
         "feature_unbounding_hits": unbounding,
         "defects": defects,
+        "observations": observations,
         "counts": {
             "merged_siblings": len(merged),
             "unmerged_siblings": len(unmerged),
             "defects": len(defects),
+            "observations": len(observations),
             "closure_lines": sum(len(s["closure_hits"]) for s in merged),
             "unbounding_lines": len(unbounding),
         },
@@ -352,6 +418,11 @@ def render_markdown(result: dict) -> str:
         lines.append("\n### Mechanical defects (no judgment required)\n")
         for defect in result["defects"]:
             lines.append(f"- **{defect['kind']}** spec {defect['spec_id']} — {defect['detail']}")
+
+    if result.get("observations"):
+        lines.append("\n### Observations (reported, never gated)\n")
+        for obs in result["observations"]:
+            lines.append(f"- **{obs['kind']}** spec {obs['spec_id']} — {obs['detail']}")
 
     if result["merged_siblings"]:
         lines.append("\n### Merged siblings and their closed-world promises\n")

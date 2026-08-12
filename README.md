@@ -52,6 +52,17 @@ It reports two defects that need no judgment at all:
 | `CITED_BUT_ABSENT` | the feature depends on a spec nobody can open — the dependency is real even when the document is not |
 | `DELTA_WITHOUT_BASE` | a contract calls itself a delta over a spec with no contract to be a delta of, so nothing is authoritative for that shape |
 
+Citations come in two tiers, because a spec number inside a code span is usually an *example*, not a
+dependency. One real spec quotes `` `# Encodes: … | spec 018 FR-001` `` as a sample citation
+**format**; gating on that reds CI over somebody's example string, which teaches people to stop
+writing examples. So a number found only inside a code span or fence is reported as an
+`ILLUSTRATIVE_CITATION` **observation** — surfaced, never gated.
+
+The tempting fix — mask every code span — is worse. Genuine references are routinely written as
+`` `docs/specs/183-foo/spec.md` `` *because* they are paths, and dropping those trades a false
+positive for a false negative, which is the more expensive error for a tool whose job is not missing
+things. Both tiers are kept; only what each may escalate to differs.
+
 And it collects the raw material for the judgment pass: per merged sibling, the paragraphs whose
 wording promises a **closed** world (`allowlist`, `taxonomy`, `exhaustive`, `must be one of`…), and
 for the feature under review, the paragraphs promising an **unbounded** one (`page-derived`,
@@ -147,6 +158,10 @@ than lowering it. Without the memory extension the step is skipped, not failed.
   using any of the listed words — the motivating case never wrote "assumes the intent set is finite."
   Extend the vocabulary with terms your own specs coined via `closure_vocabulary_extra`.
 - Only the first `max_vocabulary_hits` (default 25) paragraphs per document are collected.
+- The prose/code split is **positional, not semantic**. A number in running prose that is genuinely
+  illustrative still gates, and a real dependency mentioned only inside a fence stays an observation.
+  Measured over a 169-spec corpus this classified every case correctly, but the rule is a heuristic:
+  if a citation matters, write it in prose, where it is gated.
 
 ## Development
 
