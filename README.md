@@ -38,7 +38,7 @@ logic; both were abandoned within days of publication. The plausible failure mod
 model-only cross-spec analysis produces unusable noise at scale. So the mechanical half here is code
 with tests, and the judgment half is deliberately narrow.
 
-**1. Deterministic — `scripts/enumerate_siblings.py`** (stdlib only, read-only, no model)
+**1. Deterministic — `scripts/enumerate-siblings.js`** (zero-dep Node, read-only, no model)
 
 Finds the siblings this feature has a *declared* link to — cited by number in its prose, named in an
 `# Implements:` header of a file the branch changed, or standing behind a contract that declares
@@ -108,7 +108,7 @@ Manual:
 Deterministic half alone, which is how CI should invoke it:
 
 ```bash
-python3 scripts/enumerate_siblings.py \
+node scripts/enumerate-siblings.js \
   --feature-dir docs/specs/192-intent-mining \
   --specs-root docs/specs --base-ref origin/main \
   --format markdown --fail-on-defect
@@ -166,7 +166,7 @@ than lowering it. Without the memory extension the step is skipped, not failed.
 ## Development
 
 ```bash
-python3 -m pytest tests/ -q
+node --test test/*.test.js
 ```
 
 The tests build real git repositories with real spec directories and a real merge base. `merged` is

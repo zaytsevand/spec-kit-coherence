@@ -6,21 +6,40 @@ on:
   pull_request:
 
 jobs:
-  pytest:
+  node-test:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10", "3.12"]
+        node-version: ['20', '22']
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: ${{ matrix.python-version }}
-      - run: pip install pytest
-      # The suite builds real git repos and reads `merged` from git, so a
+          node-version: ${{ matrix.node-version }}
+
+      # The suite builds real git repos and reads "merged" from git, so a
       # committer identity must exist on the runner.
       - name: Configure git identity
         run: |
           git config --global user.email "ci@example.com"
           git config --global user.name "CI"
-      - run: python3 -m pytest tests/ -q
+
+      # Zero dependencies by design — no npm install step, nothing to lock.
+      # The pass-count FLOOR exists because `node --test` reports an emptied or
+      # accidentally-truncated test file as a cheerful "# pass 0 / # fail 0",
+      # which would otherwise sail through as green.
+      - name: node:test with a pass-count floor
+        run: |
+          set -o pipefail
+          FLOOR=15   # below the real count; trips only on a vacuous or truncated suite
+          node --test test/*.test.js 2>&1 | tee test-out.txt
+          pass="$(sed -n 's/^# pass \([0-9][0-9]*\)$/\1/p' test-out.txt | tail -1)"
+          fail="$(sed -n 's/^# fail \([0-9][0-9]*\)$/\1/p' test-out.txt | tail -1)"
+          echo "parsed: pass=$pass fail=$fail floor=$FLOOR"
+          if [ -z "$pass" ] || [ -z "$fail" ]; then
+            echo "::error::could not parse the node --test summary — refusing to pass"; exit 1
+          fi
+          if [ "$fail" -ne 0 ]; then echo "::error::$fail test(s) failed"; exit 1; fi
+          if [ "$pass" -lt "$FLOOR" ]; then
+            echo "::error::only $pass tests passed (< floor $FLOOR) — the suite is vacuous or truncated"; exit 1
+          fi

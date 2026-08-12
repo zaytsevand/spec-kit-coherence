@@ -1,4 +1,4 @@
-__pycache__/
-*.pyc
-.pytest_cache/
+node_modules/
 coherence-config.yml
+test-out.txt
+__pycache__/

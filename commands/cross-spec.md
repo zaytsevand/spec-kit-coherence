@@ -59,7 +59,7 @@ defaults if it is missing or unparseable — do not fail).
 Run:
 
 ```bash
-python3 .specify/extensions/coherence/scripts/enumerate_siblings.py \
+node .specify/extensions/coherence/scripts/enumerate-siblings.js \
   --feature-dir <FEATURE_DIR> --format json
 ```
 
