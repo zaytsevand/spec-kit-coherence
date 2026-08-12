@@ -1,0 +1,72 @@
+schema_version: "1.0"
+
+extension:
+  id: "coherence"
+  name: "Spec Kit Cross-Spec Coherence"
+  version: "0.1.0"
+  description: >-
+    Checks whether the invariants of already-merged sibling specs still hold after a feature's
+    change, and whether the amendment was written in the sibling where it belongs. /speckit-analyze
+    reads one feature directory and is blind to a feature that is internally coherent while
+    invalidating an assumption a different, merged spec depends on. This adds the document-against-
+    document pass: a deterministic enumerator (declared sibling links, dangling spec citations,
+    delta contracts with no base) plus a judgment pass over the closed-world promises it surfaces.
+  author: "Andrey Zaytsev"
+  license: "MIT"
+
+requires:
+  speckit_version: ">=0.2.0"
+
+provides:
+  commands:
+    - name: "speckit.coherence.cross-spec"
+      file: "commands/cross-spec.md"
+      description: "Diff this feature against its merged sibling specs; report invariants it silently breaks"
+
+  scripts:
+    - name: "enumerate_siblings.py"
+      file: "scripts/enumerate_siblings.py"
+      description: "Deterministic half: declared sibling links, CITED_BUT_ABSENT, DELTA_WITHOUT_BASE, closure/unbounding vocabulary hits"
+
+  config:
+    - name: "coherence-config.yml"
+      template: "coherence-config.template.yml"
+      description: "Vocabulary, caps, memory hook-in, and whether the remediation-spec offer is enabled"
+      required: false
+
+# Fires AFTER analyze: /speckit-analyze has by then built the within-feature picture
+# (requirements inventory, coverage, constitution alignment), so the cross-spec pass
+# reads as its second half rather than a competing report. Sibling specs are merged
+# documents, so nothing about this check needs the implementation to exist.
+#
+# Deliberately `optional: true`. Hooks are prompt-level -- the vendored command markdown
+# instructs the agent to read .specify/extensions.yml, and unparseable YAML fails silently.
+# A check that can be skipped without noise must not be the thing enforcing a gate; the
+# mechanical half belongs in CI via `enumerate_siblings.py --fail-on-defect`.
+#
+# NOTE on `priority`: current spec-kit templates do not sort hooks by it, and `condition`
+# is skipped rather than evaluated. Nothing here may depend on ordering or conditional firing.
+hooks:
+  after_analyze:
+    command: "speckit.coherence.cross-spec"
+    optional: true
+    priority: 5            # ahead of git auto-commit (priority 10); advisory only, see note
+    description: "Check merged sibling specs for invariants this feature silently breaks"
+
+tags:
+  - "governance"
+  - "consistency"
+  - "cross-spec"
+  - "traceability"
+  - "analyze"
+
+config:
+  defaults:
+    read_only: true
+    fail_open: true
+    max_findings: 12
+    base_ref: "origin/main"
+    specs_root: "docs/specs"
+    memory_recall_enabled: true
+    remediation_spec_enabled: true
+    remediation_min_severity: "HIGH"

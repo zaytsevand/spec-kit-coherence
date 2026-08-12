@@ -1,0 +1,64 @@
+# Spec Kit Cross-Spec Coherence — configuration template.
+# Copy to coherence-config.yml and edit. Every key is optional; anything omitted
+# falls back to the default shown here. An unparseable file is ignored, not fatal.
+
+# What counts as "merged". A sibling spec that exists only in the working tree is a
+# peer under construction, not a promise already made, and is reported separately.
+base_ref: "origin/main"
+
+# Where NNN-slug spec directories live. Spec Kit's own default is "specs";
+# projects that keep specs under docs/ should set that here.
+specs_root: "docs/specs"
+
+# Memory hook-in. When enabled, the command invokes speckit.memory.recall before
+# judging, so decisions made in past sessions inform the SILENTLY-BROKEN vs AMENDED
+# call. Requires the `memory` extension; absent it, the step is skipped, not failed.
+memory_recall_enabled: true
+
+# Extra recall keywords appended to the derived ones (feature id, sibling ids/slugs).
+memory_recall_keywords:
+  - "cross-spec amendment"
+  - "superseded invariant"
+
+# The optional Step 6 offer: when a finding cannot be closed by amending prose --
+# because the sibling's control has to be REPLACED, not re-worded -- offer to draft a
+# remediation spec via /speckit-specify. Never runs without an explicit yes.
+remediation_spec_enabled: true
+
+# Only offer the draft for findings at or above this severity. A MEDIUM
+# contradiction nobody consumes does not deserve a spec of its own.
+remediation_min_severity: "HIGH"      # CRITICAL | HIGH | MEDIUM
+
+# Report cap. Overflow is summarized, never silently truncated.
+max_findings: 12
+
+# Cap on vocabulary hits collected per document by the enumerator.
+max_vocabulary_hits: 25
+
+# Cap on closure hits SHOWN per sibling. A mature spec says "closed" or "allowlist"
+# dozens of times in passing; showing all of them buries the two or three promises
+# that are load-bearing. Load-bearing lines sort first and the suppressed count is
+# always reported, so this narrows without hiding. On a real 8-sibling feature it
+# took the output from 72 lines to 15 with the motivating invariant still on top.
+max_closure_hits_per_sibling: 5
+
+# Keep only closure lines that also read as blocking / MUST / invariant / safety.
+# Sharper, at the cost of missing an invariant whose prose never says MUST -- which
+# is exactly what the motivating case looked like, so do not default this on.
+load_bearing_only: false
+
+# Wording that promises a CLOSED world. A sibling invariant phrased this way breaks
+# silently when a later feature opens the set -- the highest-yield shape by a wide
+# margin. Extend with vocabulary your own specs coined.
+closure_vocabulary_extra: []
+  # - "sanctioned set"
+  # - "registry-declared"
+
+# Wording that promises an UNBOUNDED one. The feature side of the same question.
+unbounding_vocabulary_extra: []
+  # - "LLM-proposed"
+  # - "harvested"
+
+settings:
+  read_only: true       # the command never edits specs or code (Step 6 draft excepted, on a yes)
+  fail_open: true       # a missing sibling, script error, or absent memory tool never blocks
