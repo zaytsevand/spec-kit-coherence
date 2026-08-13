@@ -3,7 +3,7 @@ schema_version: "1.0"
 extension:
   id: "coherence"
   name: "Spec Kit Cross-Spec Coherence"
-  version: "0.2.0"
+  version: "0.3.0"
   description: >-
     Checks whether the invariants of already-merged sibling specs still hold after a feature's
     change, and whether the amendment was written in the sibling where it belongs. /speckit-analyze
@@ -39,17 +39,25 @@ provides:
 # reads as its second half rather than a competing report. Sibling specs are merged
 # documents, so nothing about this check needs the implementation to exist.
 #
-# Deliberately `optional: true`. Hooks are prompt-level -- the vendored command markdown
-# instructs the agent to read .specify/extensions.yml, and unparseable YAML fails silently.
-# A check that can be skipped without noise must not be the thing enforcing a gate; the
-# mechanical half belongs in CI via `node enumerate-siblings.js --fail-on-defect`.
+# `optional: false`, so the pass actually runs. Under `optional: true` the vendored
+# analyze template only PRINTS "To execute: /speckit.coherence.cross-spec" and moves on,
+# which means the judgment half runs exactly as often as somebody remembers to type it --
+# i.e. approximately never, which is the same inattention that let the motivating
+# contradiction survive three review rounds in the first place.
+#
+# This does NOT make the hook an enforcement mechanism, and nothing here should be
+# mistaken for one. Hooks are prompt-level: the vendored command markdown instructs the
+# agent to read .specify/extensions.yml, and unparseable YAML fails silently. Enforcement
+# of the two mechanical defects therefore lives in CI, via
+# `node enumerate-siblings.js --fail-on-defect`, and stays there. Auto-running the hook
+# buys the advisory half its only trigger; it does not make the advisory half a gate.
 #
 # NOTE on `priority`: current spec-kit templates do not sort hooks by it, and `condition`
 # is skipped rather than evaluated. Nothing here may depend on ordering or conditional firing.
 hooks:
   after_analyze:
     command: "speckit.coherence.cross-spec"
-    optional: true
+    optional: false
     priority: 5            # ahead of git auto-commit (priority 10); advisory only, see note
     description: "Check merged sibling specs for invariants this feature silently breaks"
 

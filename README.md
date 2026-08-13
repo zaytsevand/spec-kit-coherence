@@ -95,8 +95,15 @@ directory and edit. Every key is optional; an unparseable file is ignored rather
 
 ## Use
 
-Automatic, if you want it: the manifest registers an `after_analyze` hook, so it runs as the second
-half of `/speckit-analyze`.
+Automatic: the manifest registers a non-optional `after_analyze` hook, so the pass runs as the
+second half of `/speckit-analyze` without anyone having to remember it. That is deliberate — an
+`optional: true` hook only prints `To execute: …` and moves on, so the judgment half would run about
+as often as somebody thinks to type it. Set `enabled: false` on the hook entry in
+`.specify/extensions.yml` if you would rather invoke it by hand.
+
+Auto-running the hook is not enforcement, and should not be mistaken for it. Spec Kit hooks are
+prompt-level and fail silently on unparseable YAML, which is why the two mechanical defects are
+gated in CI instead (see below).
 
 Manual:
 
